@@ -1,0 +1,335 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// -----------------------------------------------------------------------------
+// NOTE: `User.id` is the same UUID as the corresponding `auth.users.id` row
+// managed by Supabase Auth. A DB trigger (see prisma/migrations) inserts a row
+// here automatically whenever a new Supabase Auth user is created.
+// -----------------------------------------------------------------------------
+
+enum UserRole {
+  user
+  admin
+  owner
+
+  @@map("user_role")
+}
+
+model User {
+  id        String   @id @db.Uuid
+  username  String   @unique
+  email     String   @unique
+  // Display name shown alongside @username. Optional: accounts created before
+  // this field existed, and Google sign-ins that withhold a name, have none.
+  fullName  String?  @map("full_name")
+  bio       String?
+  avatarUrl String?  @map("avatar_url")
+  location  String?
+  role      UserRole @default(user)
+  // Granted only by the owner through the admin panel, or directly in the DB.
+  // There is deliberately no self-serve path to this field.
+  verified  Boolean  @default(false)
+  // Set by an admin/owner. A suspended account can still sign in and read,
+  // but every write path refuses it (see requireActiveUser in src/lib/auth.ts).
+  suspendedAt DateTime? @map("suspended_at")
+  // Null means the account still needs to choose a username. Email signups
+  // pick one up front so they are stamped immediately; OAuth sign-ins arrive
+  // with a generated placeholder and are sent through /welcome first.
+  onboardedAt DateTime? @map("onboarded_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  cars                 Car[]
+  posts                Post[]
+  comments             Comment[]
+  likes                Like[]
+  followers            Follow[]                   @relation("following")
+  following            Follow[]                    @relation("follower")
+  communityMemberships CommunityMember[]
+  buildLogEntries      BuildLogEntry[]
+  conversations        ConversationParticipant[]
+  messages             Message[]
+  hostedEvents         Event[]
+  eventAttendance      EventAttendee[]
+  marketplaceListings  MarketplaceListing[]
+  notifications        Notification[]             @relation("recipient")
+  triggeredNotifications Notification[]            @relation("actor")
+
+  @@map("users")
+}
+
+model Car {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  make          String
+  model         String
+  year          Int
+  trim          String?
+  mods          Json     @default("[]")
+  coverImageUrl String?  @map("cover_image_url")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  posts           Post[]
+  buildLogEntries BuildLogEntry[]
+
+  @@index([userId])
+  @@map("cars")
+}
+
+model Post {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  carId       String?  @map("car_id") @db.Uuid
+  communityId String?  @map("community_id") @db.Uuid
+  caption     String?
+  imageUrls   String[] @map("image_urls")
+  // Set when this post boosts another one. A repost carries no images of its
+  // own; `caption` is the optional quote. Deleting the original removes the
+  // reposts along with it.
+  repostOfId  String?  @map("repost_of_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  car       Car?       @relation(fields: [carId], references: [id], onDelete: SetNull)
+  community Community? @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  repostOf  Post?      @relation("reposts", fields: [repostOfId], references: [id], onDelete: Cascade)
+  reposts   Post[]     @relation("reposts")
+  comments  Comment[]
+  likes     Like[]
+  sharedIn  Message[]
+
+  @@index([userId])
+  @@index([communityId])
+  @@index([createdAt])
+  @@index([repostOfId])
+  @@map("posts")
+}
+
+model Comment {
+  id        String   @id @default(uuid()) @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@map("comments")
+}
+
+model Like {
+  id        String   @id @default(uuid()) @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+  @@map("likes")
+}
+
+model Follow {
+  followerId  String   @map("follower_id") @db.Uuid
+  followingId String   @map("following_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  follower  User @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@map("follows")
+}
+
+model Community {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String   @unique
+  description   String?
+  tag           String
+  coverImageUrl String?  @map("cover_image_url")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  members CommunityMember[]
+  posts   Post[]
+
+  @@index([tag])
+  @@map("communities")
+}
+
+model CommunityMember {
+  communityId String   @map("community_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  joinedAt    DateTime @default(now()) @map("joined_at")
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([communityId, userId])
+  @@map("community_members")
+}
+
+model BuildLogEntry {
+  id          String   @id @default(uuid()) @db.Uuid
+  carId       String   @map("car_id") @db.Uuid
+  title       String
+  description String?
+  imageUrls   String[] @map("image_urls")
+  mileage     Int?
+  cost        Decimal? @db.Decimal(10, 2)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  car  Car  @relation(fields: [carId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  userId String @map("user_id") @db.Uuid
+
+  @@index([carId])
+  @@map("build_log_entries")
+}
+
+model Conversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  conversationId String    @map("conversation_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  lastReadAt     DateTime? @map("last_read_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  senderId       String   @map("sender_id") @db.Uuid
+  // Empty string when the message is nothing but a shared post.
+  body           String
+  // Set when a post was shared into the thread; `body` is then the optional
+  // note attached to it. Nulled out (message kept) if the post is deleted.
+  sharedPostId   String?  @map("shared_post_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  sharedPost   Post?        @relation(fields: [sharedPostId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model Event {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  location    String?
+  lat         Float?
+  lng         Float?
+  startTime   DateTime @map("start_time")
+  hostId      String   @map("host_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  host      User            @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  attendees EventAttendee[]
+
+  @@index([startTime])
+  @@map("events")
+}
+
+model EventAttendee {
+  eventId   String   @map("event_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+  @@map("event_attendees")
+}
+
+enum ListingStatus {
+  available
+  sold
+
+  @@map("listing_status")
+}
+
+model MarketplaceListing {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  title       String
+  description String?
+  price       Decimal       @db.Decimal(10, 2)
+  imageUrls   String[]      @map("image_urls")
+  category    String
+  status      ListingStatus @default(available)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([category])
+  @@index([status])
+  @@map("marketplace_listings")
+}
+
+enum NotificationType {
+  new_follower
+  post_like
+  post_comment
+  post_repost
+  event_rsvp
+  new_message
+
+  @@map("notification_type")
+}
+
+model Notification {
+  id             String            @id @default(uuid()) @db.Uuid
+  userId         String            @map("user_id") @db.Uuid
+  actorId        String?           @map("actor_id") @db.Uuid
+  type           NotificationType
+  postId         String?           @map("post_id") @db.Uuid
+  commentId      String?           @map("comment_id") @db.Uuid
+  eventId        String?           @map("event_id") @db.Uuid
+  conversationId String?           @map("conversation_id") @db.Uuid
+  read           Boolean           @default(false)
+  createdAt      DateTime          @default(now()) @map("created_at")
+
+  user  User  @relation("recipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor User? @relation("actor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([userId, read])
+  @@map("notifications")
+}
+
+// Self-contained request counter backing the app's rate limiter (see src/lib/rate-limit.ts).
+// Avoids a hard dependency on an external service like Upstash Redis.
+model RateLimitHit {
+  id        BigInt   @id @default(autoincrement())
+  key       String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([key, createdAt])
+  @@map("rate_limit_hits")
+}

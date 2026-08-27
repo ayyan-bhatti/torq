@@ -1,26 +1,230 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  /* ---------------------------------------------------------------------
+     Palette — "night paper": a near-black base with a faint warm cast so
+     large fields read as printed stock rather than switched-off pixels,
+     plus the redline accent used sparingly as a signal colour.
+     --------------------------------------------------------------------- */
+  --color-background: #08090a;
+  --color-surface: #101113;
+  --color-surface-elevated: #17191c;
+  --color-surface-sunken: #050506;
+  --color-border: #2a2d33;
+  --color-border-strong: #5b616b;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  /* Text greys are held to WCAG AA (4.5:1) against both background and
+     surface — `dim` carries timestamps and helper copy, so it cannot be
+     decorative. `border-strong` clears 3:1 because it outlines controls. */
+  --color-foreground: #f7f6f4;
+  --color-muted: #8e9198;
+  --color-muted-foreground: #8e9198;
+  --color-dim: #787c85;
+
+  --color-accent: #ff4b29;
+  --color-accent-hover: #ff6242;
+  --color-accent-foreground: #0a0a0a;
+  --color-accent-muted: #4a1f14;
+
+  --color-success: #22c55e;
+  --color-destructive: #ef4444;
+  --color-destructive-foreground: #ffffff;
+
+  --color-ring: #ff4b29;
+
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-space-grotesque);
+  --font-mono: var(--font-jetbrains-mono);
+
+  /* ---------------------------------------------------------------------
+     Editorial type scale. Fluid so headlines stay poster-sized on desktop
+     without overflowing a 360px phone.
+     --------------------------------------------------------------------- */
+  --text-display: clamp(2.75rem, 7vw, 5.5rem);
+  --text-display--line-height: 0.92;
+  --text-display--letter-spacing: -0.04em;
+
+  --text-headline: clamp(1.75rem, 3.5vw, 2.75rem);
+  --text-headline--line-height: 1;
+  --text-headline--letter-spacing: -0.03em;
+
+  --text-title: clamp(1.25rem, 2vw, 1.6rem);
+  --text-title--line-height: 1.1;
+  --text-title--letter-spacing: -0.02em;
+
+  /* Small caps label used for section markers, indices, and specs. */
+  --text-label: 0.6875rem;
+  --text-label--line-height: 1;
+  --text-label--letter-spacing: 0.18em;
+
+  --animate-fade-up: fade-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fade-in: fade-in 0.4s ease-out both;
+  --animate-reveal: reveal 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-slide-up: slide-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-scale-in: scale-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  /* Image reveal: the frame wipes open rather than the picture fading in. */
+  @keyframes reveal {
+    from {
+      clip-path: inset(0 0 100% 0);
+      transform: scale(1.06);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+      transform: scale(1);
+    }
+  }
+
+  @keyframes slide-up {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
 }
 
+html {
+  color-scheme: dark;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  /* Faint vertical gradient keeps very tall dark pages from going flat. */
+  background-image: radial-gradient(120% 80% at 50% 0%, #101114 0%, #08090a 55%);
+  background-attachment: fixed;
+}
+
+* {
+  border-color: var(--color-border);
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-accent-foreground);
+}
+
+/* Thin, dark-mode-friendly scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-muted);
+}
+
+@layer components {
+  /* Small-caps section marker: "01 / FEATURED", "SPECS", etc. */
+  .label {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: var(--text-label);
+    letter-spacing: var(--text-label--letter-spacing);
+    text-transform: uppercase;
+    color: var(--color-dim);
+  }
+
+  /* Tabular figures for counts/specs so numbers don't jitter as they change. */
+  .numeric {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  /* Hairline rule used between editorial blocks. */
+  .rule {
+    height: 1px;
+    background: linear-gradient(
+      to right,
+      var(--color-border-strong) 0%,
+      var(--color-border) 40%,
+      transparent 100%
+    );
+  }
+}
+
+@utility hover-lift {
+  transition:
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.35s ease;
+
+  &:hover {
+    transform: translateY(-3px);
+    border-color: var(--color-border-strong);
+  }
+}
+
+/* Media frames: the image scales inside a fixed frame on hover. */
+@utility frame {
+  overflow: hidden;
+
+  & img {
+    transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  &:hover img {
+    transform: scale(1.045);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .frame:hover img {
+    transform: none;
+  }
+}
+
+.leaflet-container {
+  background: var(--color-surface) !important;
+  font-family: var(--font-sans), sans-serif;
 }

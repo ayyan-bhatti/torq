@@ -1,36 +1,89 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Torq
 
-## Getting Started
+A social platform for car enthusiasts — post builds, log mods, join communities, run meets, and trade parts.
 
-First, run the development server:
+Next.js 16 (App Router, Turbopack) · Prisma 7 · Supabase (Auth, Storage, Realtime, Postgres) · Tailwind v4.
+
+## Getting started
+
+### 1. Environment
+
+Copy the template and fill it in:
+
+```bash
+cp .env.example .env.local
+```
+
+For local development, run the Supabase stack and read the values from it:
+
+```bash
+supabase start   # requires Docker
+supabase status  # prints the API URL and keys
+```
+
+### 2. Database
+
+Apply migrations, then bootstrap the owner account:
+
+```bash
+npx prisma migrate deploy   # or `migrate dev` while iterating
+npx prisma db seed
+```
+
+The seed promotes `ayyanjpf@gmail.com` to the `owner` role. That account's
+`public.users` row is created by the `on_auth_user_created` trigger at signup,
+so if it hasn't signed up yet the seed prints a notice — the trigger assigns
+the role automatically when it does, and re-running the seed is safe either
+way.
+
+### 3. Run it
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Roles
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Role | Can |
+| --- | --- |
+| `user` | Everything social: post, comment, like, share, repost, message. |
+| `admin` | The above, plus remove any post/comment, suspend members, manage communities. |
+| `owner` | The above, plus grant and revoke roles. |
 
-## Learn More
+Admin surfaces live under `/admin` and respond with a 404 to everyone else, so
+the routes aren't discoverable. Authorization is enforced per Server Action —
+the hidden nav link is not the boundary.
 
-To learn more about Next.js, take a look at the following resources:
+`role` and `suspended_at` are not writable by clients: the roles migration
+revokes the blanket `UPDATE` grant on `public.users` from `anon`/`authenticated`
+and re-grants it only on the profile columns, so neither can be changed through
+Supabase's public REST API.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Suspended accounts keep read access but are refused every mutation
+(`requireActiveUser` in `src/lib/auth.ts`).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Architecture notes
 
-## Deploy on Vercel
+- **Auth**: Supabase Auth; a DB trigger mirrors each `auth.users` row into
+  `public.users`. `src/proxy.ts` (Next 16's renamed middleware) refreshes the
+  session and guards protected prefixes.
+- **Authorization**: the app server talks to Postgres over a privileged
+  connection, so RLS is *not* what protects app traffic — each Server Action
+  calls `requireUser`/`requireActiveUser`/`requireAdmin` and checks ownership.
+  RLS exists to protect the same tables from Supabase's public REST/Realtime
+  APIs, which any browser can reach with the anon key.
+- **Uploads**: images are validated and re-encoded to WebP server-side
+  (`src/lib/upload.ts`), which strips EXIF/GPS and normalizes the format.
+- **Rate limiting**: Postgres-backed fixed window (`src/lib/rate-limit.ts`),
+  so there's no dependency on an external service.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Scripts
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Command | Does |
+| --- | --- |
+| `npm run dev` | Dev server |
+| `npm run build` | Production build |
+| `npm run lint` | ESLint |
+| `npx prisma db seed` | Promote the owner account |

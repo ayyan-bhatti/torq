@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Torq">
+  <title>Torq</title>
+  <!-- Tach face. Rounded square rather than a circle so the mark still has
+       presence when a platform crops it into its own shape. -->
+  <rect width="64" height="64" rx="15" fill="#08090a"/>
+
+  <!-- Sweep: the unlit part of the dial, opening at the bottom like a real
+       tachometer. Drawn first so the redline overlays its right-hand end.
+       Deliberately lighter than a UI separator would be — at 16px anything
+       darker merges into the face and the gauge stops reading. -->
+  <path d="M 17.6 46.4 A 20 20 0 1 1 46.4 46.4"
+        fill="none" stroke="#5b616b" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- Redline: the last third of the sweep, where the mark gets its colour. -->
+  <path d="M 43.2 20.8 A 20 20 0 0 1 46.4 46.4"
+        fill="none" stroke="#ff4b29" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- Needle, buried in the redline. Kept thick and short so it survives the
+       downscale to 16px instead of dissolving into the dial. -->
+  <path d="M 32 34 L 43 23"
+        fill="none" stroke="#f7f6f4" stroke-width="6" stroke-linecap="round"/>
+
+  <circle cx="32" cy="34" r="4.2" fill="#f7f6f4"/>
+</svg>
